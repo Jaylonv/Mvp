@@ -105,6 +105,62 @@ async function getRun(runId) {
   return response.data.data;
 }
 
+/**
+ * Scrape commercial business leads from Google Maps via the
+ * `compass/crawler-google-places` actor, and return a normalized list ready
+ * for an outbound call list.
+ *
+ * @param {object} opts
+ * @param {string[]} opts.searchTerms - e.g. ["office building", "medical office", "law firm"]
+ * @param {string}   opts.location    - free-text location, e.g. "Houston, TX"
+ * @param {number}   [opts.maxPerTerm=50] - max places per search term
+ * @param {string}   [opts.language='en']
+ * @param {number}   [opts.waitSecs=300]  - how long to hold the HTTP request
+ *
+ * @returns {Promise<Array<{name,phone,address,website,category,rating,reviews,url,placeId}>>}
+ */
+async function scrapeBusinessLeads(opts) {
+  const {
+    searchTerms,
+    location,
+    maxPerTerm = 50,
+    language = 'en',
+    waitSecs = 300,
+  } = opts || {};
+
+  if (!Array.isArray(searchTerms) || searchTerms.length === 0) {
+    throw new Error('searchTerms must be a non-empty array.');
+  }
+  if (!location) {
+    throw new Error('location is required.');
+  }
+
+  const actorId = process.env.APIFY_LEADS_ACTOR_ID || 'compass~crawler-google-places';
+
+  const input = {
+    searchStringsArray: searchTerms,
+    locationQuery: location,
+    maxCrawledPlacesPerSearch: maxPerTerm,
+    language,
+    skipClosedPlaces: true,
+  };
+
+  const items = await runActorSync(actorId, input, waitSecs);
+  const list = Array.isArray(items) ? items : (items && items.items) || [];
+
+  return list.map((p) => ({
+    name:     p.title || p.name || null,
+    phone:    p.phone || p.phoneUnformatted || null,
+    address:  p.address || p.street || null,
+    website:  p.website || null,
+    category: p.categoryName || (Array.isArray(p.categories) ? p.categories[0] : null),
+    rating:   p.totalScore ?? p.rating ?? null,
+    reviews:  p.reviewsCount ?? null,
+    url:      p.url || null,
+    placeId:  p.placeId || null,
+  })).filter((lead) => lead.name && lead.phone);
+}
+
 module.exports = {
   getClient,
   getCurrentUser,
@@ -112,4 +168,5 @@ module.exports = {
   runActorSync,
   getDatasetItems,
   getRun,
+  scrapeBusinessLeads,
 };

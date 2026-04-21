@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
+    "leads": "node scripts/scrape-leads.js",
     "test": "jest --runInBand --forceExit"
   },
   "dependencies": {
